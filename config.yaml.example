@@ -1,0 +1,61 @@
+# EI413 Relais GPIO Monitor - Configuratie
+# -----------------------------------------
+# Kopieer dit bestand naar config.yaml en vul je eigen gegevens in:
+#   cp config.yaml.example config.yaml
+
+# GPIO pin nummers (BCM nummering) voor de 3 relais van de EI413
+gpio:
+  relay_1:
+    pin: 17
+    name: "Relais 1 - Zone Alarm"
+    description: "EI413 relais 1"
+  relay_2:
+    pin: 27
+    name: "Relais 2 - Sabotage Alarm"
+    description: "EI413 relais 2"
+  relay_3:
+    pin: 22
+    name: "Relais 3 - Brand Alarm"
+    description: "EI413 relais 3"
+
+# Debounce tijd in milliseconden
+debounce_ms: 200
+
+# Notificatie instellingen
+notifications:
+  email:
+    enabled: true
+    smtp_host: "smtp.gmail.com"
+    smtp_port: 587
+    # Gmail adres en App-wachtwoord (NIET je gewone wachtwoord)
+    # App-wachtwoord aanmaken: https://myaccount.google.com/apppasswords
+    username: "YOUR_GMAIL@gmail.com"
+    password: "YOUR_APP_PASSWORD"
+    from_addr: "YOUR_GMAIL@gmail.com"
+    recipients:
+      - "ontvanger1@example.com"
+      # - "ontvanger2@example.com"
+
+  telegram:
+    enabled: false
+    bot_token: "YOUR_BOT_TOKEN_HERE"
+    recipients:
+      - "CHAT_ID_1"
+
+  sms:
+    enabled: false
+    # Twilio credentials
+    account_sid: "YOUR_TWILIO_SID"
+    auth_token: "YOUR_TWILIO_AUTH_TOKEN"
+    from_number: "+31XXXXXXXXX"
+    recipients:
+      - "+31612345678"
+
+# Event log - pad naar logbestanden (op de Pi typisch op de SD card)
+log_dir: "./logs"
+
+# Dashboard instellingen
+dashboard:
+  host: "0.0.0.0"
+  port: 5000
+  secret_key: "CHANGE_THIS_SECRET_KEY"

@@ -1,0 +1,16 @@
+[Unit]
+Description=EI413 Alarm Monitor Service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/home/pi/hzlr_dashboard
+ExecStart=/home/pi/hzlr_dashboard/venv/bin/python app.py
+Restart=always
+RestartSec=5
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target

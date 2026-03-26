@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EI413 Alarm Monitor</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #1a1a2e;
+            color: #eee;
+            min-height: 100vh;
+        }
+        header {
+            background: #16213e;
+            padding: 1.2rem 2rem;
+            border-bottom: 2px solid #0f3460;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        header h1 { font-size: 1.4rem; color: #e94560; }
+        .connection-status {
+            font-size: 0.85rem;
+            padding: 0.3rem 0.8rem;
+            border-radius: 12px;
+            background: #333;
+        }
+        .connection-status.connected { background: #1b5e20; }
+        .connection-status.disconnected { background: #b71c1c; }
+        .container {
+            max-width: 900px;
+            margin: 2rem auto;
+            padding: 0 1rem;
+        }
+        .relay-card {
+            background: #16213e;
+            border-radius: 12px;
+            padding: 1.5rem;
+            margin-bottom: 1.2rem;
+            border-left: 5px solid #555;
+            transition: all 0.3s ease;
+            display: grid;
+            grid-template-columns: 1fr auto;
+            gap: 1rem;
+            align-items: center;
+        }
+        .relay-card.closed {
+            border-left-color: #e94560;
+            background: #1a1a2e;
+            box-shadow: 0 0 20px rgba(233, 69, 96, 0.2);
+        }
+        .relay-card.open {
+            border-left-color: #4caf50;
+        }
+        .relay-info h2 { font-size: 1.2rem; margin-bottom: 0.3rem; }
+        .relay-info .description { color: #888; font-size: 0.85rem; }
+        .relay-meta {
+            display: flex;
+            gap: 1.5rem;
+            margin-top: 0.6rem;
+            font-size: 0.85rem;
+            color: #aaa;
+        }
+        .status-indicator {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            font-size: 1rem;
+            font-weight: 600;
+        }
+        .status-dot {
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            background: #4caf50;
+        }
+        .relay-card.closed .status-dot {
+            background: #e94560;
+            animation: pulse 1s infinite;
+        }
+        @keyframes pulse {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(233, 69, 96, 0.6); }
+            50% { box-shadow: 0 0 0 8px rgba(233, 69, 96, 0); }
+        }
+        .relay-actions {
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+            align-items: flex-end;
+        }
+        .btn-test {
+            background: #0f3460;
+            color: #eee;
+            border: 1px solid #e94560;
+            padding: 0.6rem 1.2rem;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 0.9rem;
+            transition: all 0.2s;
+            white-space: nowrap;
+        }
+        .btn-test:hover { background: #e94560; }
+        .btn-test.active { background: #e94560; border-color: #e94560; }
+        .btn-test.active:hover { background: #c73650; }
+        .btn-test:disabled { opacity: 0.5; cursor: not-allowed; }
+        .log-section {
+            background: #16213e;
+            border-radius: 12px;
+            padding: 1.5rem;
+            margin-top: 2rem;
+        }
+        .log-section h2 { margin-bottom: 1rem; font-size: 1.1rem; }
+        #event-log {
+            max-height: 250px;
+            overflow-y: auto;
+            font-family: 'Fira Code', monospace;
+            font-size: 0.82rem;
+            line-height: 1.6;
+        }
+        .log-entry { padding: 0.2rem 0; border-bottom: 1px solid #1a1a2e; }
+        .log-entry .time { color: #888; }
+        .log-entry.alarm { color: #e94560; }
+        .log-entry.restore { color: #4caf50; }
+        .gpio-label { color: #888; font-size: 0.8rem; }
+    </style>
+</head>
+<body>
+    <header>
+        <h1>EI413 Alarm Monitor</h1>
+        <span id="conn-status" class="connection-status disconnected">Verbinden...</span>
+    </header>
+    <div class="container">
+        <div id="relays"></div>
+        <div class="log-section">
+            <h2>Gebeurtenissen</h2>
+            <div id="event-log"></div>
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.5/socket.io.min.js"></script>
+    <script>
+        const socket = io();
+        const relaysEl = document.getElementById('relays');
+        const logEl = document.getElementById('event-log');
+        const connEl = document.getElementById('conn-status');
+
+        socket.on('connect', () => {
+            connEl.textContent = 'Verbonden';
+            connEl.className = 'connection-status connected';
+        });
+        socket.on('disconnect', () => {
+            connEl.textContent = 'Verbinding verbroken';
+            connEl.className = 'connection-status disconnected';
+        });
+
+        function renderRelays(states) {
+            relaysEl.innerHTML = '';
+            for (const [id, s] of Object.entries(states)) {
+                const card = document.createElement('div');
+                // Tijdens een test: altijd neutrale weergave
+                const showAlarm = s.is_closed && !s.is_testing;
+                card.className = `relay-card ${showAlarm ? 'closed' : 'open'}`;
+                card.id = `relay-${id}`;
+                const btnLabel = s.is_testing ? 'Stop' : 'Test alarm';
+                const btnClass = s.is_testing ? 'btn-test active' : 'btn-test';
+                card.innerHTML = `
+                    <div class="relay-info">
+                        <h2>${s.name}</h2>
+                        <div class="description">${s.description} <span class="gpio-label">GPIO ${s.pin}</span></div>
+                        <div class="relay-meta">
+                            <span>Status: <span class="status-indicator">
+                                <span class="status-dot"></span>
+                                ${showAlarm ? 'ALARM (Closed)' : 'Normaal (Open)'}
+                            </span></span>
+                            <span>Triggers: ${s.trigger_count}</span>
+                            ${s.last_change ? `<span>Laatste: ${new Date(s.last_change).toLocaleString('nl-NL')}</span>` : ''}
+                        </div>
+                    </div>
+                    <div class="relay-actions">
+                        <button class="${btnClass}" onclick="toggleTest('${id}', ${s.is_testing}, this)">
+                            ${btnLabel}
+                        </button>
+                    </div>
+                `;
+                relaysEl.appendChild(card);
+            }
+        }
+
+        function toggleTest(relayId, isTesting, btn) {
+            btn.disabled = true;
+            if (isTesting) {
+                fetch(`/api/test/stop/${relayId}`, { method: 'POST' })
+                    .then(r => r.json())
+                    .then(data => {
+                        if (!data.ok) alert('Stop mislukt: ' + (data.error || 'onbekend'));
+                    });
+            } else {
+                fetch(`/api/test/start/${relayId}`, { method: 'POST' })
+                    .then(r => r.json())
+                    .then(data => {
+                        if (!data.ok) alert('Test mislukt: ' + (data.error || 'onbekend'));
+                    });
+            }
+        }
+
+        function addLog(msg, type, timestamp) {
+            const entry = document.createElement('div');
+            entry.className = `log-entry ${type || ''}`;
+            const dt = timestamp ? new Date(timestamp) : new Date();
+            const dateStr = dt.toLocaleDateString('nl-NL', { day: '2-digit', month: '2-digit', year: 'numeric' });
+            const timeStr = dt.toLocaleTimeString('nl-NL');
+            entry.innerHTML = `<span class="time">${dateStr} ${timeStr}</span> ${msg}`;
+            logEl.prepend(entry);
+            while (logEl.children.length > 200) logEl.removeChild(logEl.lastChild);
+        }
+
+        function loadHistory() {
+            fetch('/api/log')
+                .then(r => r.json())
+                .then(events => {
+                    // Events komen nieuwste-eerst, we voegen ze omgekeerd toe zodat prepend ze in de juiste volgorde zet
+                    events.reverse().forEach(e => {
+                        const type = e.event === 'ALARM' ? 'alarm' : 'restore';
+                        const testLabel = e.is_test === '1' ? ' (TEST)' : '';
+                        addLog(`<strong>${e.relay_name}</strong>: ${e.event}${testLabel}`, type, e.timestamp);
+                    });
+                });
+        }
+
+        socket.on('relay_states', (states) => {
+            renderRelays(states);
+        });
+
+        socket.on('relay_changed', (data) => {
+            socket.emit('get_states');
+            const label = data.is_closed ? 'ALARM' : 'HERSTELD';
+            const type = data.is_closed ? 'alarm' : 'restore';
+            const testLabel = data.is_testing ? ' (TEST)' : '';
+            addLog(`<strong>${data.name}</strong>: ${label}${testLabel}`, type, data.timestamp);
+        });
+
+        // Initieel laden: status + historie
+        socket.emit('get_states');
+        loadHistory();
+    </script>
+</body>
+</html>
